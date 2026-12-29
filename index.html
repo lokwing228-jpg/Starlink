@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STARLINK TAC-PAD // БПЛА Командование</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --panel: #0d131c;
+      --panel-2: #121a26;
+      --line: rgba(120, 175, 255, 0.22);
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #e2e8f0;
+      --muted: #7c8da6;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 10%, #111b2b 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .tablet {
+      width: min(1240px, 100%);
+      background: #05070b;
+      border-radius: 28px;
+      padding: 16px;
+      border: 2px solid #233044;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(255,255,255,0.05);
+    }
+
+    .screen {
+      background: var(--panel);
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 54px 1fr 64px;
+      min-height: 700px;
+    }
+
+    /* Top Starlink Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: linear-gradient(90deg, #0b111a, #101a28);
+      border-bottom: 1px solid var(--line);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      font-size: 14px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 10px var(--accent-2);
+    }
+
+    .telemetry-strip {
+      display: flex;
+      gap: 18px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .telemetry-strip span strong {
+      color: var(--text);
+    }
+
+    /* Main Workspace */
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      min-height: 0;
+    }
+
+    .map-wrap {
+      position: relative;
+      background: #080d14;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    .hud-tag {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(7, 11, 18, 0.82);
+      border: 1px solid var(--line);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.5;
+      pointer-events: none;
+    }
+
+    .sidebar {
+      background: var(--panel-2);
+      border-left: 1px solid var(--line);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: rgba(7, 11, 18, 0.65);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .uav-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .uav-btn {
+      width: 100%;
+      text-align: left;
+      background: #0c1420;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 9px 10px;
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.15s ease;
+      font-family: inherit;
+    }
+
+    .uav-btn:hover { border-color: var(--accent); }
+    .uav-btn.active {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+      background: #102033;
+    }
+
+    .uav-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .uav-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .log {
+      flex: 1;
+      min-height: 140px;
+      max-height: 240px;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .log-item.ok { color: #86efac; }
+    .log-item.warn { color: #fcd34d; }
+    .log-item.err { color: #fca5a5; }
+
+    /* Bottom Controls */
+    .bottombar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: #0a1018;
+      border-top: 1px solid var(--line);
+      gap: 12px;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    button.action {
+      font-family: inherit;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      font-size: 12px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+
+    .btn-launch {
+      background: var(--accent);
+      color: #04101a;
+    }
+
+    .btn-launch:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-clear {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--line);
+    }
+
+    @media (max-width: 920px) {
+      .main { grid-template-columns: 1fr; }
+      .sidebar { border-left: none; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div class="tablet">
+    <div class="screen">
+      <header class="topbar">
+        <div class="brand">
+          <span class="dot" id="linkDot"></span>
+          <span>STARLINK // TAC-PAD UA</span>
+        </div>
+        <div class="telemetry-strip">
+          <span>SAT-LINK: <strong id="satPing">99% (28ms)</strong></span>
+          <span>СЕКТОР: <strong>ДОНБАСС-ВОСТОК</strong></span>
+          <span>ЦЕЛИ: <strong id="targetsLeft">0</strong></span>
+          <span>ОЧКИ: <strong id="scoreVal">0</strong></span>
+          <span>ВОЛНА: <strong id="waveVal">1</strong></span>
+        </div>
+      </header>
+
+      <div class="main">
+        <div class="map-wrap">
+          <canvas id="mapCanvas" width="900" height="590"></canvas>
+          <div class="hud-tag" id="hudCoords">
+            РЕЖИМ: ПЛАНИРОВАНИЕ МАРШРУТА<br/>
+            КЛИК 1: ТОЧКА ЗАПУСКА (UA) • КЛИК 2+: ПРОМЕЖУТОЧНЫЕ • ПКМ: СБРОС
+          </div>
+        </div>
+
+        <aside class="sidebar">
+          <div class="card">
+            <div class="card-title">Выбор БПЛА</div>
+            <div class="uav-list" id="uavList"></div>
+          </div>
+
+          <div class="card" style="flex:1; display:flex; flex-direction:column;">
+            <div class="card-title">Журнал телеметрии</div>
+            <div class="log" id="logBox"></div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="bottombar">
+        <div class="hint" id="statusHint">
+          Обходите зоны ПВО (красные круги) и РЭБ (жёлтые зоны).
+        </div>
+        <div class="actions">
+          <button class="action btn-clear" id="clearBtn">Очистить маршрут</button>
+          <button class="action btn-launch" id="launchBtn" disabled>Запустить БПЛА</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const UAV_TYPES = [
+      { id: 'fpv', name: 'FPV-УДАРНЫЙ', speed: 155, radius: 18, ammo: 5, cooldown: 2.5, desc: 'Быстрый, малый радиус' },
+      { id: 'long', name: 'ДАЛЬНОБОЙНЫЙ', speed: 95, radius: 34, ammo: 3, cooldown: 4.5, desc: 'Мощный БЧ, обход РЭБ' },
+      { id: 'decoy', name: 'ЛОЖНАЯ ЦЕЛЬ', speed: 130, radius: 10, ammo: 4, cooldown: 2.0, desc: 'Отвлекает ПВО' }
+    ];
+
+    const state = {
+      selectedUav: 'fpv',
+      ammo: { fpv: 5, long: 3, decoy: 4 },
+      waypoints: [],
+      drones: [],
+      targets: [],
+      airDefense: [],
+      ewZones: [],
+      explosions: [],
+      score: 0,
+      wave: 1,
+      lastTime: performance.now(),
+      satQuality: 99
+    };
+
+    const frontX = () => canvas.width * 0.44;
+
+    function logMsg(text, kind = '') {
+      const box = document.getElementById('logBox');
+      const div = document.createElement('div');
+      div.className = `log-item ${kind}`;
+      const t = new Date().toLocaleTimeString('ru-RU', { hour12: false });
+      div.textContent = `[${t}] ${text}`;
+      box.prepend(div);
+    }
+
+    function renderUavList() {
+      const wrap = document.getElementById('uavList');
+      wrap.innerHTML = '';
+      UAV_TYPES.forEach(u => {
+        const btn = document.createElement('button');
+        btn.className = `uav-btn ${state.selectedUav === u.id ? 'active' : ''}`;
+        btn.innerHTML = `
+          <div class="uav-row">
+            <span>${u.name}</span>
+            <span>x${state.ammo[u.id]}</span>
+          </div>
+          <div class="uav-meta">${u.desc} • СКОР ${u.speed}</div>
+        `;
+        btn.onclick = () => {
+          state.selectedUav = u.id;
+          renderUavList();
+          updateLaunchBtn();
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function spawnWave(wave) {
+      state.targets = [];
+      state.airDefense = [];
+      state.ewZones = [];
+
+      const targetCount = 4 + wave;
+      for (let i = 0; i < targetCount; i++) {
+        state.targets.push({
+          x: frontX() + 110 + Math.random() * (canvas.width - frontX() - 160),
+          y: 65 + Math.random() * (canvas.height - 130),
+          hp: 100,
+          alive: true,
+          label: i % 2 === 0 ? 'СКЛАД' : 'РЛС'
+        });
+      }
+
+      const samCount = Math.min(4, 1 + Math.floor(wave * 0.8));
+      for (let i = 0; i < samCount; i++) {
+        state.airDefense.push({
+          x: frontX() + 90 + Math.random() * (canvas.width - frontX() - 180),
+          y: 80 + Math.random() * (canvas.height - 160),
+          r: 68 + Math.random() * 22,
+          cooldown: 0
+        });
+      }
+
+      const ewCount = Math.min(3, Math.floor((wave + 1) / 2));
+      for (let i = 0; i < ewCount; i++) {
+        state.ewZones.push({
+          x: frontX() + 60 + Math.random() * (canvas.width - frontX() - 150),
+          y: 80 + Math.random() * (canvas.height - 160),
+          r: 78 + Math.random() * 25
+        });
+      }
+
+      logMsg(`Волна ${wave}: обнаружено целей ${state.targets.length}, ПВО ${state.airDefense.length}`, 'warn');
+    }
+
+    function updateLaunchBtn() {
+      const btn = document.getElementById('launchBtn');
+      const hasAmmo = state.ammo[state.selectedUav] > 0;
+      btn.disabled = !(state.waypoints.length >= 2 && hasAmmo);
+      document.getElementById('targetsLeft').textContent = state.targets.filter(t => t.alive).length;
+      document.getElementById('scoreVal').textContent = state.score;
+      document.getElementById('waveVal').textContent = state.wave;
+    }
+
+    function getCanvasPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * canvas.height
+      };
+    }
+
+    canvas.addEventListener('click', (e) => {
+      const p = getCanvasPos(e);
+      if (state.waypoints.length === 0 && p.x > frontX()) {
+        logMsg('Первая точка запуска должна быть на территории UA (слева от линии)', 'err');
+        return;
+      }
+      state.waypoints.push(p);
+      updateLaunchBtn();
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      state.waypoints = [];
+      updateLaunchBtn();
+    });
+
+    document.getElementById('clearBtn').onclick = () => {
+      state.waypoints = [];
+      updateLaunchBtn();
+    };
+
+    document.getElementById('launchBtn').onclick = () => {
+      const spec = UAV_TYPES.find(u => u.id === state.selectedUav);
+      if (!spec || state.ammo[spec.id] <= 0 || state.waypoints.length < 2) return;
+
+      state.ammo[spec.id]--;
+      state.drones.push({
+        type: spec.id,
+        name: spec.name,
+        speed: spec.speed,
+        radius: spec.radius,
+        path: state.waypoints.map(pt => ({ ...pt })),
+        seg: 0,
+        x: state.waypoints[0].x,
+        y: state.waypoints[0].y,
+        jammed: 0,
+        alive: true
+      });
+
+      logMsg(`Запуск ${spec.name} по ${state.waypoints.length} точкам`, 'ok');
+      state.waypoints = [];
+      renderUavList();
+      updateLaunchBtn();
+    };
+
+    function drawGrid() {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 45) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 45) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      // Territory labels
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText('УКРАИНА // ЗОНА ЗАПУСКА', 16, canvas.height - 16);
+
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+      ctx.fillText('ВРАЖЕСКАЯ ТЕРРИТОРИЯ', frontX() + 16, canvas.height - 16);
+
+      // Frontline
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(frontX(), 0);
+      ctx.lineTo(frontX(), canvas.height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function update(dt) {
+      // Subtle Starlink ping fluctuation
+      state.satQuality = Math.max(84, Math.min(100, state.satQuality + (Math.random() - 0.5) * 2.5));
+      const pingMs = Math.round(24 + (100 - state.satQuality) * 2.2);
+      document.getElementById('satPing').textContent = `${Math.round(state.satQuality)}% (${pingMs}ms)`;
+
+      // Drones movement
+      for (const d of state.drones) {
+        if (!d.alive) continue;
+        const targetPt = d.path[d.seg + 1];
+        if (!targetPt) {
+          // Detonate at end of route
+          d.alive = false;
+          state.explosions.push({ x: d.x, y: d.y, r: 8, maxR: d.radius * 2.2, alpha: 1 });
+          if (d.type !== 'decoy') {
+            for (const t of state.targets) {
+              if (t.alive && Math.hypot(t.x - d.x, t.y - d.y) <= d.radius + 22) {
+                t.alive = false;
+                state.score += 250;
+                logMsg(`Цель "${t.label}" поражена (${d.name}) +250`, 'ok');
+              }
+            }
+          }
+          continue;
+        }
+
+        // Check EW jamming
+        const inEw = state.ewZones.some(z => Math.hypot(z.x - d.x, z.y - d.y) < z.r);
+        const speedMult = inEw ? 0.52 : 1;
+
+        const dx = targetPt.x - d.x;
+        const dy = targetPt.y - d.y;
+        const dist = Math.hypot(dx, dy);
+        const step = d.speed * speedMult * dt;
+
+        if (dist <= step) {
+          d.x = targetPt.x;
+          d.y = targetPt.y;
+          d.seg++;
+        } else {
+          d.x += (dx / dist) * step;
+          d.y += (dy / dist) * step;
+        }
+
+        // Air defense check
+        for (const sam of state.airDefense) {
+          if (Math.hypot(sam.x - d.x, sam.y - d.y) < sam.r) {
+            const hitChance = (d.type === 'decoy' ? 0.12 : 0.42) * dt;
+            if (Math.random() < hitChance) {
+              d.alive = false;
+              state.explosions.push({ x: d.x, y: d.y, r: 6, maxR: 34, alpha: 1, color: '239,68,68' });
+              logMsg(`${d.name} перехвачен ПВО`, 'err');
+              break;
+            }
+          }
+        }
+      }
+
+      // Explosions
+      for (const ex of state.explosions) {
+        ex.r += 90 * dt;
+        ex.alpha -= 1.6 * dt;
+      }
+      state.explosions = state.explosions.filter(e => e.alpha > 0);
+
+      // Wave progression
+      if (state.targets.length > 0 && state.targets.every(t => !t.alive) && state.drones.every(d => !d.alive)) {
+        state.wave++;
+        state.ammo.fpv += 3;
+        state.ammo.long += 2;
+        state.ammo.decoy += 2;
+        renderUavList();
+        spawnWave(state.wave);
+      }
+
+      updateLaunchBtn();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+
+      // EW zones
+      for (const z of state.ewZones) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.11)';
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = '10px monospace';
+        ctx.fillText('РЭБ', z.x - 10, z.y);
+      }
+
+      // Air defense zones
+      for (const sam of state.airDefense) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+        ctx.beginPath(); ctx.arc(sam.x, sam.y, sam.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = '10px monospace';
+        ctx.fillText('ПВО', sam.x - 10, sam.y);
+      }
+
+      // Targets
+      for (const t of state.targets) {
+        if (!t.alive) continue;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(t.x, t.y - 9);
+        ctx.lineTo(t.x + 9, t.y);
+        ctx.lineTo(t.x, t.y + 9);
+        ctx.lineTo(t.x - 9, t.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '10px monospace';
+        ctx.fillText(t.label, t.x - 16, t.y - 13);
+      }
+
+      // Planned route
+      if (state.waypoints.length > 0) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        state.waypoints.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.stroke();
+
+        state.waypoints.forEach((pt, idx) => {
+          ctx.fillStyle = idx === 0 ? '#22c55e' : '#38bdf8';
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+
+      // Active drones
+      for (const d of state.drones) {
+        if (!d.alive) continue;
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
+        ctx.beginPath();
+        for (let i = d.seg; i < d.path.length; i++) {
+          const pt = d.path[i];
+          if (i === d.seg) ctx.moveTo(d.x, d.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = d.type === 'decoy' ? '#facc15' : '#22c55e';
+        ctx.beginPath(); ctx.arc(d.x, d.y, 6, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Explosions
+      for (const ex of state.explosions) {
+        const rgb = ex.color || '56,189,248';
+        ctx.strokeStyle = `rgba(${rgb}, ${Math.max(0, ex.alpha)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+      state.lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    renderUavList();
+    spawnWave(1);
+    logMsg('Starlink линк активен. Проложите маршрут от зоны UA.', 'ok');
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
